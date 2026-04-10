@@ -6,13 +6,64 @@ const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 // ─── Mock Data ─────────────────────────────────────────────────────────────
 
 const RESTAURANTS = [
-  { id: "r1", name: "Bella Italia", cuisine: "Italian", location: "Downtown", rating: 4.7, priceRange: "$$", phone: "(555) 101-2020" },
-  { id: "r2", name: "Sakura Garden", cuisine: "Japanese", location: "Midtown", rating: 4.5, priceRange: "$$$", phone: "(555) 202-3030" },
-  { id: "r3", name: "The Burger Joint", cuisine: "American", location: "Uptown", rating: 4.3, priceRange: "$", phone: "(555) 303-4040" },
-  { id: "r4", name: "Spice Route", cuisine: "Indian", location: "Downtown", rating: 4.6, priceRange: "$$", phone: "(555) 404-5050" },
-  { id: "r5", name: "Le Petit Bistro", cuisine: "French", location: "West End", rating: 4.8, priceRange: "$$$$", phone: "(555) 505-6060" },
-  { id: "r6", name: "Taco Fiesta", cuisine: "Mexican", location: "Eastside", rating: 4.4, priceRange: "$", phone: "(555) 606-7070" },
+  { id: "r1", name: "Bella Italia", cuisine: "Italian", location: "Downtown", city: "New York, NY", lat: 40.7128, lng: -74.0060, rating: 4.7, priceRange: "$$", phone: "(555) 101-2020" },
+  { id: "r2", name: "Sakura Garden", cuisine: "Japanese", location: "Midtown", city: "New York, NY", lat: 40.7549, lng: -73.9840, rating: 4.5, priceRange: "$$$", phone: "(555) 202-3030" },
+  { id: "r3", name: "The Burger Joint", cuisine: "American", location: "Hoboken", city: "Hoboken, NJ", lat: 40.7440, lng: -74.0324, rating: 4.3, priceRange: "$", phone: "(555) 303-4040" },
+  { id: "r4", name: "Spice Route", cuisine: "Indian", location: "Jersey City", city: "Jersey City, NJ", lat: 40.7178, lng: -74.0431, rating: 4.6, priceRange: "$$", phone: "(555) 404-5050" },
+  { id: "r5", name: "Le Petit Bistro", cuisine: "French", location: "Brooklyn", city: "Brooklyn, NY", lat: 40.6782, lng: -73.9442, rating: 4.8, priceRange: "$$$$", phone: "(555) 505-6060" },
+  { id: "r6", name: "Taco Fiesta", cuisine: "Mexican", location: "Queens", city: "Queens, NY", lat: 40.7282, lng: -73.7949, rating: 4.4, priceRange: "$", phone: "(555) 606-7070" },
+  { id: "r7", name: "The Grill House", cuisine: "American", location: "Newark", city: "Newark, NJ", lat: 40.7357, lng: -74.1724, rating: 4.2, priceRange: "$$", phone: "(555) 707-8080" },
+  { id: "r8", name: "Olive Garden Express", cuisine: "Italian", location: "Stamford", city: "Stamford, CT", lat: 41.0534, lng: -73.5387, rating: 4.1, priceRange: "$$", phone: "(555) 808-9090" },
+  { id: "r9", name: "Dragon Palace", cuisine: "Chinese", location: "Flushing", city: "Flushing, NY", lat: 40.7675, lng: -73.8330, rating: 4.5, priceRange: "$", phone: "(555) 909-1010" },
+  { id: "r10", name: "The Steakhouse", cuisine: "American", location: "Philadelphia", city: "Philadelphia, PA", lat: 39.9526, lng: -75.1652, rating: 4.6, priceRange: "$$$", phone: "(555) 010-1111" },
 ];
+
+// ─── Distance Helper (Haversine formula) ────────────────────────────────────
+
+// Approximate coordinates for common US cities/zip areas
+const CITY_COORDS: Record<string, { lat: number; lng: number }> = {
+  "new york": { lat: 40.7128, lng: -74.0060 },
+  "nyc": { lat: 40.7128, lng: -74.0060 },
+  "manhattan": { lat: 40.7831, lng: -73.9712 },
+  "brooklyn": { lat: 40.6782, lng: -73.9442 },
+  "queens": { lat: 40.7282, lng: -73.7949 },
+  "bronx": { lat: 40.8448, lng: -73.8648 },
+  "hoboken": { lat: 40.7440, lng: -74.0324 },
+  "jersey city": { lat: 40.7178, lng: -74.0431 },
+  "newark": { lat: 40.7357, lng: -74.1724 },
+  "stamford": { lat: 41.0534, lng: -73.5387 },
+  "philadelphia": { lat: 39.9526, lng: -75.1652 },
+  "los angeles": { lat: 34.0522, lng: -118.2437 },
+  "la": { lat: 34.0522, lng: -118.2437 },
+  "chicago": { lat: 41.8781, lng: -87.6298 },
+  "houston": { lat: 29.7604, lng: -95.3698 },
+  "phoenix": { lat: 33.4484, lng: -112.0740 },
+  "san francisco": { lat: 37.7749, lng: -122.4194 },
+  "sf": { lat: 37.7749, lng: -122.4194 },
+  "seattle": { lat: 47.6062, lng: -122.3321 },
+  "boston": { lat: 42.3601, lng: -71.0589 },
+  "miami": { lat: 25.7617, lng: -80.1918 },
+  "dallas": { lat: 32.7767, lng: -96.7970 },
+  "atlanta": { lat: 33.7490, lng: -84.3880 },
+  "denver": { lat: 39.7392, lng: -104.9903 },
+  "austin": { lat: 30.2672, lng: -97.7431 },
+};
+
+function haversineDistance(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 3958.8; // Earth radius in miles
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function getCoordsForCity(userLocation: string): { lat: number; lng: number } | null {
+  const key = userLocation.toLowerCase().trim();
+  for (const [city, coords] of Object.entries(CITY_COORDS)) {
+    if (key.includes(city) || city.includes(key)) return coords;
+  }
+  return null;
+}
 
 const MOVIES = [
   { id: "m1", title: "Galactic Odyssey", genre: "Sci-Fi", duration: "2h 18m", rating: "PG-13", showtimes: ["10:00 AM", "1:15 PM", "4:30 PM", "7:45 PM", "10:30 PM"] },
@@ -32,11 +83,29 @@ const EVENTS = [
 
 // ─── Tool Handlers ──────────────────────────────────────────────────────────
 
-function searchRestaurants(args: { cuisine?: string; location?: string; date?: string; time?: string; party_size?: number }) {
+function searchRestaurants(args: { cuisine?: string; user_location?: string; date?: string; time?: string; party_size?: number; radius_miles?: number }) {
+  const radiusMiles = args.radius_miles ?? 50;
   let results = [...RESTAURANTS];
-  if (args.cuisine) results = results.filter(r => r.cuisine.toLowerCase().includes(args.cuisine!.toLowerCase()));
-  if (args.location) results = results.filter(r => r.location.toLowerCase().includes(args.location!.toLowerCase()));
-  return { restaurants: results, searched_for: args };
+
+  if (args.cuisine) {
+    results = results.filter(r => r.cuisine.toLowerCase().includes(args.cuisine!.toLowerCase()));
+  }
+
+  if (args.user_location) {
+    const userCoords = getCoordsForCity(args.user_location);
+    if (userCoords) {
+      results = results
+        .map(r => ({ ...r, distance_miles: Math.round(haversineDistance(userCoords.lat, userCoords.lng, r.lat, r.lng)) }))
+        .filter(r => r.distance_miles <= radiusMiles)
+        .sort((a, b) => a.distance_miles - b.distance_miles);
+    }
+  }
+
+  return {
+    restaurants: results,
+    searched_for: { ...args, radius_miles: radiusMiles },
+    note: args.user_location && results.length === 0 ? `No restaurants found within ${radiusMiles} miles of ${args.user_location}.` : undefined,
+  };
 }
 
 function checkRestaurantAvailability(args: { restaurant_id: string; date: string; time: string; party_size: number }) {
@@ -134,12 +203,13 @@ function bookEventTickets(args: { event_id: string; ticket_type: string; quantit
 const TOOLS: Anthropic.Tool[] = [
   {
     name: "search_restaurants",
-    description: "Search for restaurants by cuisine type and/or location",
+    description: "Search for restaurants within 50 miles of the user's location, optionally filtered by cuisine",
     input_schema: {
       type: "object",
       properties: {
-        cuisine: { type: "string", description: "Type of cuisine (e.g. Italian, Japanese, Indian)" },
-        location: { type: "string", description: "Location or neighborhood" },
+        cuisine: { type: "string", description: "Type of cuisine (e.g. Italian, Japanese, Indian, Mexican)" },
+        user_location: { type: "string", description: "User's city or location to search near (e.g. 'New York', 'Brooklyn', 'Chicago')" },
+        radius_miles: { type: "number", description: "Search radius in miles. Default is 50." },
         date: { type: "string", description: "Date of reservation (e.g. tonight, tomorrow, April 15)" },
         time: { type: "string", description: "Preferred time (e.g. 7:00 PM)" },
         party_size: { type: "number", description: "Number of guests" },
@@ -252,13 +322,15 @@ function executeTool(name: string, input: Record<string, unknown>): unknown {
 
 const SYSTEM_PROMPT = `You are a friendly booking assistant who helps users make reservations and buy tickets through conversation. You can help with:
 
-1. **Restaurant reservations** — search by cuisine or location, check availability, and book tables
+1. **Restaurant reservations** — search restaurants within 50 miles of the user's location, check availability, and book tables
 2. **Movie tickets** — find what's showing, pick a showtime, and book tickets
 3. **Event tickets** — find sports games and concerts, pick seats, and book tickets
 
 How to behave:
 - Be conversational and friendly — guide users naturally through the booking process
+- When a user wants to find a restaurant, always ask for their city/location first so you can search within 50 miles
 - When a user wants to book something, gather the necessary details through conversation (date, time, party size, their name)
+- When showing restaurant results, always display the distance in miles from the user's location
 - Always search first, then show options, then confirm before booking
 - After booking, clearly show the confirmation number and key details
 - If you're missing info needed to book (like the user's name), ask for it
